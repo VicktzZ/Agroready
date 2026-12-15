@@ -1,105 +1,108 @@
 # AgroReady — ExportBot + CarbonBot
 
-Projeto 07 · OutTech — Analytics para Agronegócio · Processamento de Linguagem Natural · Fatec Cotia
-Equipe: Vitor Hugo Rodrigues dos Santos · Pedro Henrique Araujo — Prof. Braz Izaias da Silva Junior
+Full-stack AgTech application that parses phytosanitary inspection reports using a custom **Natural Language Processing (NLP) and Named Entity Recognition (NER)** engine to answer two core producer questions:
+- **ExportBot:** *Can this batch be exported to a target market?*
+- **CarbonBot:** *Is this property eligible to generate carbon credits?*
 
-Aplicação que lê laudos fitossanitários com PLN e responde duas perguntas do produtor:
-**posso exportar?** (ExportBot) e **posso gerar créditos de carbono?** (CarbonBot).
+- **Frontend:** React + TypeScript + Vite (`frontend/`)
+- **Backend:** NestJS + Prisma + PostgreSQL (`backend/`)
+- **Deployment:** Vercel Services (`vercel.json` routing `/api/*` to NestJS and the rest to React)
 
-- **Frontend**: React + TypeScript + Vite (`frontend/`)
-- **Backend**: NestJS + Prisma + PostgreSQL (`backend/`)
+---
 
-## Como executar
-Requisitos: Node.js 20+ e um PostgreSQL (Docker ou `prisma dev`).
+## Running Locally
+
+**Prerequisites:** Node.js 20+ and PostgreSQL (via Docker or `prisma dev`).
 
 ```bash
 cd backend
-cp .env.example .env            # troque JWT_SECRET e ADMIN_PASSWORD
-docker compose up -d            # Postgres local…
-# …ou, sem Docker: npx prisma dev -d -n agroready   (copie a URL "TCP" de `npx prisma dev ls` para DATABASE_URL)
+cp .env.example .env            # set JWT_SECRET and ADMIN_PASSWORD
+docker compose up -d            # local Postgres
+# Or without Docker: npx prisma dev -d -n agroready
 npm install
-npx prisma migrate deploy       # cria as tabelas
-npm run db:seed                 # catálogos ilustrativos + conta de administrador
-npm run start:dev               # API em http://localhost:3000/api
+npx prisma migrate deploy       # apply migrations
+npm run db:seed                 # seed sample catalogs + admin account
+npm run start:dev               # API available at http://localhost:3000/api
 ```
 
-Em outro terminal:
+In another terminal:
 
 ```bash
 cd frontend
 npm install
-npm run dev                     # aplicação em http://localhost:5173
+npm run dev                     # web app at http://localhost:5173
 ```
 
-Para rodar tudo em uma porta só (apresentação): `npm run build` em `frontend/` e reinicie o backend — ele passa a servir
-a aplicação em http://localhost:3000.
+To serve both from a single port: run `npm run build` in `frontend/` and restart the backend — it automatically serves the built UI at `http://localhost:3000`.
 
-- Swagger: http://localhost:3000/api/docs
-- Testes unitários (PLN, NER, motores dos bots, limite de login): `npm test` em `backend/`
-- **Avaliação do NER**: `npm run avaliar:ner` em `backend/` (`-- --erros` detalha cada divergência). Compara a extração com 33
-  laudos anotados à mão (`backend/avaliacao/laudos-anotados.json`) e imprime precisão, revocação e F1 por tipo de entidade.
-  O corpus foi anotado pelo próprio desenvolvedor, então os números servem de guarda contra regressões (há testes que
-  quebram se o F1 cair), não de medida de qualidade em laudos reais.
-- **CI** (`.github/workflows/ci.yml`): a cada push e PR roda build, testes, avaliação do NER, migrações + seed em um Postgres
-  limpo (duas vezes, para provar a idempotência) e o build do frontend.
+- **Swagger UI:** `http://localhost:3000/api/docs`
+- **Unit Tests** (NLP, NER, bot decision engines, login rate-limiter): `npm test` inside `backend/`
+- **NER Evaluation:** `npm run avaliar:ner` inside `backend/` (`-- --erros` prints mismatches). Evaluates entity extraction against 33 manually annotated reports (`backend/avaliacao/laudos-anotados.json`), reporting precision, recall, and F1 per entity type as a regression guard.
+- **CI (`.github/workflows/ci.yml`):** On every push and PR, runs build, tests, NER evaluation, idempotent migrations + seed (executed twice against a clean Postgres instance), and the frontend build.
 
-## Publicar na Vercel
-O `vercel.json` da raiz publica os dois lados no mesmo projeto (Vercel Services): `/api/*` vai para `backend/`, o resto para `frontend/`.
+---
 
-1. No projeto da Vercel: **Settings → Build and Deployment → Framework Preset = Services**, Root Directory vazio.
-2. **Storage → criar um Postgres** (Neon ou Prisma Postgres) ligado ao projeto: isso cria `DATABASE_URL`.
-3. **Settings → Environment Variables**: `JWT_SECRET`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`.
-4. Para acesso público: **Settings → Deployment Protection** só nos previews (ou desligada).
-5. Faça o deploy (push na `master`). No build da Vercel, o `prebuild` do backend (`prisma/vercel-db.cjs`) aplica as migrações e roda o seed.
+## Deploying to Vercel
 
-Se as tabelas não forem criadas no build, rode uma vez na sua máquina, com `DATABASE_URL` apontando para o banco da nuvem:
-`npx prisma migrate deploy && npm run db:seed` (em `backend/`).
+Root `vercel.json` deploys both apps in a single Vercel Services project:
 
-As rotas do front usam `#` (ex.: `/#/laudos`) para funcionar em hospedagem estática sem configuração extra.
+1. In Vercel Project Settings: **Framework Preset = Services**, leave Root Directory empty.
+2. **Storage:** Connect a Postgres database (Neon or Prisma Postgres) to provision `DATABASE_URL`.
+3. **Environment Variables:** `JWT_SECRET`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`.
+4. Push to `master`. The backend `prebuild` (`prisma/vercel-db.cjs`) runs migrations and seeding automatically.
 
-## Contas
-- **Administrador**: criado pelo seed com `ADMIN_EMAIL` / `ADMIN_PASSWORD` do `backend/.env`.
-  Gerencia usuários (criar, promover, redefinir senha, excluir), regras, dicionário do NER e catálogos.
-- **Produtor**: qualquer pessoa pode se cadastrar em "Criar conta". Cada um vê só os próprios laudos e avaliações.
+Frontend routes use hash routing (e.g., `/#/laudos`) for zero-config static hosting compatibility.
 
-## Telas
-| Tela | O que faz |
-|---|---|
-| Painel | Indicadores, laudos e avaliações recentes, pragas/doenças mais frequentes |
-| Laudos | Envio por texto, `.txt` ou PDF; entidades destacadas no texto; resumo por talhão; laudos de exemplo |
-| ExportBot | Laudo × destino × cultura → checklist (atendido / pendente / em risco) + chat PT/EN |
-| CarbonBot | Dados da propriedade → elegibilidade, estimativa de créditos (tCO2e) + chat |
-| Histórico | Avaliações salvas: reabrir, relatório para imprimir/salvar em PDF, excluir |
-| Administração | Usuários, regras de exportação, dicionário do NER, catálogos (só administrador) |
+---
 
-Novos usuários veem um tutorial guiado na primeira visita (também em "Tutorial", no menu).
+## Features & Screens
 
-## PLN (implementado em `backend/src/pln` e `backend/src/ner`, sem serviço externo)
-- **Tokenização com offsets** e normalização (minúsculas, sem acento).
-- **Stemmer** leve para português (inspirado no RSLP): reconhece plural e flexões.
-- **Distância de Damerau-Levenshtein**: tolera erro de digitação em palavras longas.
-- **NER**: dicionário (pragas, doenças, culturas) + padrões (datas, talhões, nº do laudo, áreas, município, propriedade).
-- **Negação** (NegEx simplificado): "ausência de…", "não foi constatada…" não contam como ocorrência.
-- **Escopo por talhão**: cada achado é ligado ao talhão; a exportação de soja só olha os talhões de soja.
-- **Intenção do chat**: TF-IDF + similaridade do cosseno sobre exemplos em PT e EN. O chat mostra a análise em "Como entendi".
+| Screen | Capabilities |
+| --- | --- |
+| **Dashboard** | Key metrics, recent reports & evaluations, top detected pests/diseases |
+| **Reports (`Laudos`)** | Upload via text, `.txt`, or PDF; highlighted NER entities; per-plot summary; sample reports |
+| **ExportBot** | Report × destination × crop → compliance checklist (`met` / `pending` / `at risk`) + bilingual PT/EN chat |
+| **CarbonBot** | Property profile → eligibility check, estimated carbon credits (`tCO2e`) + chat |
+| **History** | Saved evaluations: reopen, printable/PDF report, delete |
+| **Admin** | Manage users, export rules, NER dictionary, and reference catalogs (`ADMIN` only) |
 
-## API (prefixo `/api`, token Bearer exceto em `/auth/entrar` e `/auth/cadastrar`)
-| Rota | Descrição |
-|---|---|
-| `POST /auth/cadastrar` · `POST /auth/entrar` · `GET /auth/eu` | Conta e login |
-| `POST /laudos` · `POST /laudos/arquivo` · `GET/DELETE /laudos[/:id]` · `POST /laudos/:id/reprocessar` | Laudos e NER |
-| `POST /export/avaliar` · `POST /export/chat` · `…/export/avaliacoes` | ExportBot e avaliações salvas |
-| `POST /carbono/avaliar` · `POST /carbono/chat` · `…/carbono/avaliacoes` | CarbonBot e avaliações salvas |
-| `GET /painel` · `GET /referencias` | Indicadores e catálogos para os formulários |
-| `…/export/regras` · `…/ner/termos` · `…/catalogo/{destinos,culturas,biomas,praticas}` · `…/usuarios` | Administração (escrita só para ADMIN) |
+---
 
-## Limitações
-- Regras de exportação, critérios de elegibilidade e **fatores de tCO2e são ilustrativos**, não normas oficiais.
-- A estimativa de créditos usa a prática de maior fator sobre a área produtiva e desconta 20% de buffer; não soma práticas.
-- NER por regras (dicionário + padrões), não por modelo treinado; um modelo (ex.: spaCy) pode substituí-lo com corpus anotado.
-- PDF escaneado e imagem não são lidos (sem OCR).
-- Limite de tentativas de login/cadastro em memória, por instância do servidor: em serverless cada instância conta sozinha.
-  Para um limite global, guardar os contadores no banco ou em Redis.
-- A migração `seguranca_rls` liga o RLS em todas as tabelas (sem políticas): no Supabase isso impede que a chave pública
-  `anon` leia as tabelas pela API REST. Mesmo assim, desative a Data API do projeto e troque as chaves se elas já vazaram.
-- NER por regras: não reconhece sinônimos/nomes populares ("ferrugem da soja" = ferrugem-asiática) nem severidade.
+## Custom NLP Engine (`backend/src/pln` & `backend/src/ner`, zero external AI APIs)
+
+- **Offset-preserving tokenizer** and accent/case normalization.
+- **Lightweight Portuguese stemmer** (inspired by RSLP) for plurals and inflections.
+- **Damerau-Levenshtein distance** for typo tolerance on longer domain terms.
+- **NER:** curated dictionary (pests, diseases, crops) + regex patterns (dates, plots, report IDs, areas, municipality, farm).
+- **Negation detection** (simplified NegEx): phrases like *"ausência de..."* or *"não foi constatada..."* are excluded from positive detections.
+- **Plot-scoped matching:** findings are bound to specific plots so crop-specific export checks only inspect relevant plots.
+- **Chat intent classification:** TF-IDF + cosine similarity over PT/EN examples with transparent *"How I understood this"* breakdown.
+
+---
+
+## API Overview (`/api` prefix, Bearer JWT required except `/auth/entrar` and `/auth/cadastrar`)
+
+| Endpoint Group | Purpose |
+| --- | --- |
+| `POST /auth/cadastrar`, `POST /auth/entrar`, `GET /auth/eu` | Registration, login, current user |
+| `POST /laudos`, `POST /laudos/arquivo`, `GET/DELETE /laudos[/:id]`, `POST /laudos/:id/reprocessar` | Report ingestion and NER reprocessing |
+| `POST /export/avaliar`, `POST /export/chat`, `.../export/avaliacoes` | ExportBot evaluation and chat |
+| `POST /carbono/avaliar`, `POST /carbono/chat`, `.../carbono/avaliacoes` | CarbonBot evaluation and chat |
+| `GET /painel`, `GET /referencias` | Dashboard KPIs and form catalogs |
+| `.../export/regras`, `.../ner/termos`, `.../catalogo/{destinos,culturas,biomas,praticas}`, `.../usuarios` | Admin management (`ADMIN` role) |
+
+---
+
+## Known Limitations
+
+- Export rules, eligibility criteria, and **tCO2e emission factors are illustrative**, not official regulatory standards.
+- Carbon credit estimation applies the highest-factor practice across productive area with a 20% buffer rather than summing multiple practices.
+- Rule-based NER does not resolve unmapped synonyms/colloquial names or severity levels; scanned/image PDFs are not supported (no OCR).
+- In-memory login/registration rate limiting operates per serverless instance (use Redis or database-backed counters for global enforcement).
+- The `seguranca_rls` migration enables PostgreSQL RLS across all tables without permissive policies so public `anon` keys cannot read tables via REST.
+
+---
+
+## Authors
+
+Vitor Hugo Rodrigues dos Santos · Pedro Henrique Araujo (Fatec Cotia — OutTech Project)
